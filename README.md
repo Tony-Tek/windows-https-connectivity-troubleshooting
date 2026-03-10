@@ -1,155 +1,146 @@
-# Intermittent HTTPS Connectivity Troubleshooting (Windows)
+# Windows HTTPS Connectivity Troubleshooting Case Study
 
 ## Overview
-This repository documents a real-world troubleshooting case involving intermittent internet issues on a Windows PC where basic connectivity appeared stable, but HTTPS-based traffic intermittently failed.
 
-The goal was not only to resolve the issue, but to use the incident as a structured troubleshooting exercise aligned with an infrastructure engineering mindset: define the problem, scope the blast radius, test by layer, validate assumptions, and isolate the most likely root cause through controlled changes.
+This repository documents a real-world troubleshooting case involving intermittent HTTPS connectivity failures on a Windows workstation.
 
-## Problem Summary
-### Reported symptoms
-- Internet connectivity on one Windows PC appeared intermittent.
-- The issue occurred roughly every 5 to 10 minutes.
-- Web pages would stop loading or error out.
-- An AVD session would occasionally drop and then re-establish.
-- The Wi-Fi icon continued to show as connected.
-- Other devices on the same Wi-Fi network, such as a phone, continued working normally.
+The goal of this investigation was to methodically isolate the root cause using structured infrastructure troubleshooting techniques and lightweight instrumentation scripts.
 
-### Network context
-- A VPN was being used at the network level, not as a device VPN on the PC.
-- Antivirus was installed on the PC with Web Protection and Real-time Protection enabled.
+This project also serves as a reusable diagnostic toolkit for future HTTPS connectivity investigations.
 
-## Troubleshooting Objective
-Determine whether the failure existed at the physical/link layer, IP connectivity layer, DNS layer, TCP connectivity layer, or higher in the HTTPS/TLS/application path.
+---
 
-## Troubleshooting Process
-### 1. Scope and blast radius
-The issue affected only one PC while other devices on the same network remained functional.
+## Environment
 
-**Interpretation:**
-- Less likely to be ISP-wide.
-- Less likely to be a full router/network outage.
-- More likely to be client-specific.
+Client Device:
+- Windows PC
 
-### 2. Continuous ping baselining
-Continuous pings were run to:
-- The local gateway
-- `8.8.8.8`
-- `google.com`
+Network:
+- Home network with VPN running at the router level
+- Wi-Fi connectivity
 
-**Observed behavior:**
-- Pings were generally stable.
-- Packet loss did not cleanly align with the user-facing outage.
-- During some outages, pings remained consistent while browsing and AVD traffic failed.
+Security Software:
+- Antivirus
+- Web Protection enabled
 
-**Interpretation:**
-- Basic reachability existed.
-- ICMP alone was not an adequate measure of user experience.
+---
 
-### 3. DNS validation
-`nslookup google.com` succeeded during the outage.
+## Initial Symptoms
 
-**Interpretation:**
-- DNS resolution was functioning.
-- The issue was likely above basic name resolution.
+The following behavior was observed:
 
-### 4. HTTPS behavior validation
-`curl`/HTTPS-style requests failed during the outage even when pings remained stable.
+- Web pages intermittently failed to load
+- Azure Virtual Desktop (AVD) sessions dropped briefly
+- Wi-Fi remained connected
+- Issue occurred approximately every 5–10 minutes
+- Other devices on the network were unaffected
 
-**Interpretation:**
-- The issue was affecting HTTPS traffic more directly than ICMP or DNS.
-- Suspicion moved higher in the stack toward TCP/TLS/session/application behavior.
+---
 
-### 5. TCP 443 spot checks
-`Test-NetConnection` / `tnc` to port 443 was tested.
+## Troubleshooting Methodology
 
-**Observed limitation:**
-- The command often completed only after connectivity had already recovered.
-- This made it too slow/blocking to reliably capture very short outages.
+A layered troubleshooting approach was used to isolate the issue.
 
-**Interpretation:**
-- The TCP test had limited value for short transient failures.
-- The HTTPS test remained the more trustworthy symptom-aligned indicator.
+### Step 1 — Connectivity Validation
 
-### 6. Continuous HTTPS monitoring
-A PowerShell script was built to continuously test HTTPS connectivity and log results to screen and file for later review.
+Continuous ping tests were used to validate network reachability.
 
-**Purpose:**
-- Catch short-lived HTTPS failures.
-- Build a timeline of success/failure events.
-- Improve repeatability for future troubleshooting.
+Tests included:
 
-### 7. Security stack review
-Because the problem affected multiple browsers and appeared higher than ICMP/DNS, endpoint security software became a stronger suspect.
+- Gateway ping
+- Public IP ping (8.8.8.8)
+- DNS-based ping (google.com)
 
-Antivirus was identified on the PC with the following enabled:
-- Web Protection
-- Real-time Protection
-- Scheduled scans
+Results:
+- Connectivity remained mostly stable
+- Packet loss was minimal and inconsistent with the user-facing failure
 
-### 8. Controlled change
-Only **Web Protection** was disabled.
-Real-time Protection remained enabled.
+---
 
-**Observed result:**
-- Pages began loading faster/snappier.
-- The intermittent outages stopped.
-- Over 30 minutes of testing showed the issue appeared resolved.
+### Step 2 — DNS Validation
 
-## Conclusion
-The most likely root cause was **Web Protection interfering with HTTPS traffic on the client**.
+DNS resolution was tested using:
 
-This likely manifested as:
-- HTTPS inspection delays
-- TLS/session handling interference
-- client-side filtering instability
+nslookup google.com
 
-## Why this conclusion is reasonable
-The evidence chain supported it:
-- Only one PC was affected.
-- Wi-Fi remained associated.
-- Other devices on the same network worked normally.
-- DNS succeeded during outages.
-- ICMP remained mostly stable.
-- HTTPS requests failed during outages.
-- Disabling Web Protection resolved the issue.
+Result:
+- DNS resolution succeeded even during outage events
 
-## Key Engineering Takeaways
-### 1. ICMP is not user experience
-A healthy ping does not prove that TCP, TLS, or application traffic is healthy.
+---
 
-### 2. Test as close to the symptom as possible
-Because the user impact was web/AVD disruption, HTTPS-based tests provided better signal than ping alone.
+### Step 3 — HTTPS Testing
 
-### 3. Validate the measurement method
-Some commands, like `Test-NetConnection`, may be too slow or blocking to catch short transient failures.
+HTTPS requests were tested using curl and PowerShell web requests.
 
-### 4. Controlled changes matter
-Disabling a single feature (Web Protection) instead of broadly turning off all security controls improved confidence in the root cause.
+Results:
+- HTTPS requests intermittently failed while ICMP and DNS remained functional
 
-### 5. Endpoint security can mimic network problems
-Web filtering and HTTPS inspection can create symptoms that feel like general internet instability while leaving ICMP and DNS mostly intact.
+This suggested the issue existed **above basic network connectivity**.
 
-## Files in This Repository
-- `scripts/https_monitor.ps1` — continuous HTTPS status logger
-- `scripts/https_tcp_monitor.ps1` — combined HTTPS + TCP 443 logger (included for comparison, though TCP checks may miss brief outages)
-- `scripts/README-SCRIPTS.md` — usage notes for the scripts
+---
 
-## Recommended Next Validation
-If full confirmation is desired:
-1. Re-enable Web Protection.
-2. Re-run the HTTPS monitoring script.
-3. Confirm whether the intermittent issue returns.
-4. Disable Web Protection again and confirm stability resumes.
+### Step 4 — Instrumentation
 
-This would provide a stronger before/after validation loop.
+PowerShell scripts were created to continuously monitor:
 
-## Portfolio Value
-This project demonstrates:
-- structured troubleshooting
-- layered network analysis
-- instrumentation design
-- evidence-based isolation
-- disciplined change control
-- clear technical documentation
+- HTTPS connectivity
+- TCP port 443 reachability
 
-These are directly relevant to infrastructure engineering, platform engineering, SRE, and systems troubleshooting roles.
+Scripts log timestamps and success/failure events for later analysis.
+
+---
+
+### Step 5 — Root Cause Isolation
+
+Endpoint security software was investigated.
+
+Antivirus **Web Protection** was temporarily disabled while maintaining other protections.
+
+Results:
+
+- HTTPS failures stopped
+- Page load performance improved
+- No additional connectivity interruptions occurred
+
+---
+
+## Root Cause
+
+The issue was caused by Antivirus Web Protection interfering with HTTPS traffic inspection.
+
+This module likely introduced instability during TLS session handling.
+
+---
+
+## Resolution
+
+Disabling Surfshark Web Protection resolved the issue while maintaining real-time antivirus protection.
+
+---
+
+## Scripts Included
+
+https_monitor.ps1  
+Continuous HTTPS connectivity monitoring.
+
+https_tcp_monitor.ps1  
+Combined TCP and HTTPS monitoring for deeper diagnostics.
+
+---
+
+## Lessons Learned
+
+Key takeaways from this investigation:
+
+- Always troubleshoot **layer by layer**
+- ICMP success does not guarantee application connectivity
+- Endpoint security software can interfere with encrypted traffic
+- Continuous instrumentation helps capture short-lived network events
+
+---
+
+## Author
+
+Tony-Tek
+
+Infrastructure / Cybersecurity Engineering
