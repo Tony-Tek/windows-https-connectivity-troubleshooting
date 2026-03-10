@@ -2,7 +2,7 @@
 
 ## Overview
 
-This repository documents a real-world troubleshooting case involving intermittent HTTPS connectivity failures on a Windows workstation.
+This case study demonstrates a real-world troubleshooting workflow used to isolate intermittent HTTPS failures on a Windows workstation.
 
 The goal of this investigation was to methodically isolate the root cause using structured infrastructure troubleshooting techniques and lightweight instrumentation scripts.
 
