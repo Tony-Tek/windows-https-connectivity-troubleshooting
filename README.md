@@ -114,7 +114,22 @@ This module likely introduced instability during TLS session handling.
 
 ## Resolution
 
-Disabling Surfshark Web Protection resolved the issue while maintaining real-time antivirus protection.
+Disabling Antivirus Web Protection resolved the issue while maintaining real-time antivirus protection.
+
+---
+
+## Engineering Skills Demonstrated
+
+This troubleshooting exercise demonstrates several core infrastructure engineering skills:
+
+- Layered network troubleshooting methodology
+- Evidence-driven root cause analysis
+- Use of PowerShell to build diagnostic instrumentation
+- Identification of application-layer failures despite lower-layer connectivity success
+- Controlled testing and validation of environmental changes
+- Technical documentation of real-world investigations
+
+These skills are critical for infrastructure engineering, site reliability engineering (SRE), and cybersecurity operations roles.
 
 ---
 
